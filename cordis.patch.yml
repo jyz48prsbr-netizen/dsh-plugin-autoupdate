@@ -2,7 +2,7 @@
 # can be changed without touching the code: everything is optional.
 - insert:
     - id: plugin-autoupdate
-      name: 'dsh-plugin-autoupdate'
+      name: 'dsh-plugin-autoupdater'
       config:
         autoInstall: true
         intervalHours: 12

@@ -15,7 +15,7 @@ export const name = 'plugin-autoupdate'
 export const inject = ['pluginManager']
 
 /** This bundle never updates itself: replacing its own package would unload it mid-run. */
-const SELF = 'dsh-plugin-autoupdate'
+const SELF = 'dsh-plugin-autoupdater'
 
 const DEFAULTS = {
   enabled: true,

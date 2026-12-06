@@ -1,9 +1,14 @@
 {
-  "name": "dsh-plugin-autoupdate",
-  "version": "1.0.0",
+  "name": "dsh-plugin-autoupdater",
+  "version": "1.0.1",
   "type": "module",
   "license": "MIT",
-  "keywords": ["dsh", "dsh-plugin", "update", "maintenance"],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "update",
+    "maintenance"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jyz48prsbr-netizen/dsh-plugin-autoupdate.git"
@@ -21,12 +26,20 @@
     "locale/*.json",
     "docs",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "author": "口口口口亦大",
+  "homepage": "https://github.com/jyz48prsbr-netizen/dsh-plugin-autoupdate#readme",
+  "bugs": {
+    "url": "https://github.com/jyz48prsbr-netizen/dsh-plugin-autoupdate/issues"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
   }
 }
-
