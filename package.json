@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-autoupdater",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -32,6 +32,9 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "compatibility": {
+      "dsh": ">=0.2.0-rc.1 <0.4.0-0"
     }
   },
   "author": "口口口口亦大",
@@ -41,5 +44,8 @@
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.4.0-0"
   }
 }
