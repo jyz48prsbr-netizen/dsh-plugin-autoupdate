@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-autoupdater",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -13,15 +13,17 @@
     "type": "git",
     "url": "git+https://github.com/jyz48prsbr-netizen/dsh-plugin-autoupdate.git"
   },
-  "description": "定时检查已安装的 profile 插件，把兼容的新版本原地装上；重启 DSH 后新代码才生效。",
+  "description": "插件更新管理器：侧栏底部徽章实时提示可用更新，点击即检查并安装，不再后台自动更新；附独立设置页。",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
@@ -32,6 +34,11 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
     },
     "compatibility": {
       "dsh": ">=0.2.0-rc.1 <0.4.0-0"

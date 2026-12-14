@@ -2,41 +2,22 @@
 
 本文件记录 `dsh-plugin-autoupdater` 的版本变更。
 
+## 1.1.0 (2026-12-15)
+
+**改造：从后台自动更新改为手动更新**
+
+- `autoInstall` 默认改为 `false`：不再在后台偷偷安装更新，杜绝"用着用着突然自动更新"。
+- 新增 Client 半端（首次带 UI）：
+  - **侧栏底部徽章按钮**（`sidebar.footer.action`）：实时显示可用更新数量（红圈数字），第一时间可见；点击即"检查并安装"，完成后系统通知提示重启生效。
+  - **独立设置页**（`settings.section`）：展示更新模式、后台检查间隔、通知开关、排除列表说明、上次检查时间，并提供"检查并安装 / 刷新状态"按钮。
+- Host 把"扫描"与"安装"拆开：启动只做只读扫描并缓存更新数供徽章显示；安装只在用户点击时执行。
+- 新增同源 HTTP 路由 `/api/plugin-updater`（status / scan / apply），沿用已验证的 webServer + fetch 模式。
+- UI 全面升级：主题色自适应、徽章动画、忙碌状态、结果提示、卡片式设置布局。
+
 ## 1.0.2 (2026-12-13)
 
-**变更**
+- 新增 DSH 版本声明 `engines.dsh` 与 `dsh.compatibility.dsh`，支持 DSH 0.3.x。
 
-- 新增 DSH 版本声明 `engines.dsh` 与 `dsh.compatibility.dsh`：`>=0.2.0-rc.1 <0.4.0-0`，支持 DSH 0.3.x。
-- 功能代码无变更；仅补齐兼容性声明以便版本管理。
+## 1.0.1 / 1.0.0
 
-## 1.0.1 (2026-12-06)
-
-首个发布到 npm registry 的版本。
-
-**包名变更**
-
-原 npm 包名 `dsh-plugin-autoupdate` 已被他人占用（`publieople`，2026-10-14 发布）。因此改用 `dsh-plugin-autoupdater`，只多一个字母，语义从「自动更新」变为「自动更新器」，对本插件反而更贴切。
-
-**未受影响的部分**
-
-- GitHub 仓库仍为 `dsh-plugin-autoupdate`，URL 不变
-- 插件内部标识 `export const name = 'plugin-autoupdate'` 不变
-
-**必须同步的改动**
-
-`index.js` 的 `SELF` 常量（用于把本插件排除在更新列表之外，避免运行中把自己卸载）已同步改为新包名。它比对的 `bundle.name` 就是包名，漏改会导致插件尝试更新自身。
-
-**其他变更**
-
-- 补齐包元数据：`author`、`homepage`、`bugs`、`publishConfig`
-- `README.md` 与 `CHANGELOG.md` 纳入发布文件白名单
-
-功能代码与 1.0.0 一致。
-
-## 1.0.0
-
-- 启动后 60 秒首次检查，之后每 12 小时一次（可配置）
-- 仅更新已启用、从注册表安装、可加载的插件包，绝不更新自身
-- 默认选择最新兼容的非预发布版本
-- 记录日志到 `<profile>/.plugin-autoupdate/log.ndjson`
-- 可配置排除列表（默认排除 `dshmarket`）
+- 首个版本：定时后台检查并安装兼容更新（纯 Host，无 UI）。

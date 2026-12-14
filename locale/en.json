@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Plugin auto-update",
-    "description": "Checks installed profile plugins on a schedule and installs newer compatible versions in place. Restart DSH to load the new code.",
+    "title": "Plugin Update Manager",
+    "description": "Manual plugin updates: a sidebar badge shows the number of available updates at a glance; click it to check and install. No background installs. A settings page tunes the scan interval and notifications. Restart DSH to load new code.",
     "detail": "docs/DETAIL.md"
   }
 }
