@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-autoupdater",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -13,7 +13,7 @@
     "type": "git",
     "url": "git+https://github.com/jyz48prsbr-netizen/dsh-plugin-autoupdate.git"
   },
-  "description": "插件更新管理器：侧栏底部徽章实时提示可用更新，点击即检查并安装，不再后台自动更新；附独立设置页。",
+  "description": "插件更新管理器：侧栏徽章显示更新数，点击后逐项勾选、确认后才安装；精致浮层 UI，绝不后台自动更新。",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -38,7 +38,9 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     },
     "compatibility": {
       "dsh": ">=0.2.0-rc.1 <0.4.0-0"

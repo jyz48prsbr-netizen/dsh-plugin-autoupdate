@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Plugin Update Manager",
-    "description": "Manual plugin updates: a sidebar badge shows the number of available updates at a glance; click it to check and install. No background installs. A settings page tunes the scan interval and notifications. Restart DSH to load new code.",
+    "description": "Controlled plugin updates: a sidebar badge shows how many plugins can be updated. Click to review a checklist, tick the ones you want, and confirm — only selected plugins are installed. Polished popover UI, no background installs. Restart DSH to load new code.",
     "detail": "docs/DETAIL.md"
   }
 }

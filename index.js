@@ -2,8 +2,9 @@
  * Host half: a manual, user-triggered in-place updater for profile plugins.
  *
  * No background installs: startup only SCANS and caches the available-update
- * count for the sidebar badge. The user clicks the badge button to run
- * scan + apply through the official `pluginManager` service, which keeps
+ * list for the sidebar badge. The user clicks the badge to see a checklist,
+ * ticks the plugins they want, then confirms — only those selected are
+ * installed through the official `pluginManager` service, which keeps
  * compatibility checks, the profile lock, and rollback the manager's job.
  *
  * A same-origin HTTP route (`/api/plugin-updater`) exposes scan/apply/status
@@ -114,27 +115,39 @@ export function apply(ctx, config = {}) {
     return cached
   }
 
-  /** Apply: install every available compatible version through the manager. */
-  async function applyUpdates() {
+  /** Apply: install ONLY the explicitly selected plugin names. */
+  async function applySelected(names) {
     if (running) return { skipped: 'busy' }
+    if (!Array.isArray(names) || names.length === 0) return { ok: true, changed: [], skipped: 'empty-selection' }
     running = true
     const changed = []
+    const failed = []
     try {
-      const found = await scan()
-      for (const item of found.available) {
+      // Only trust names from the latest scan cache; never install an unscanned target.
+      const wanted = new Set(names.map(String))
+      const targets = cached.available.filter((item) => wanted.has(item.name))
+      for (const item of targets) {
         try {
           const outcome = await ctx.pluginManager.updateBundle(item.name, item.to)
           const app = outcome?.result?.application
           if (app === 'applied' || app === 'restart-required') changed.push(`${item.name} ${item.from}→${item.to}`)
+          else failed.push({ name: item.name, reason: app ?? 'unknown' })
           appendLog({ event: 'apply', name: item.name, from: item.from, to: item.to, application: app })
         } catch (error) {
+          failed.push({ name: item.name, reason: String(error?.message ?? error) })
           appendLog({ event: 'apply-failed', name: item.name, error: String(error?.message ?? error) })
         }
       }
-      cached = { count: 0, available: [], lastScan: cached.lastScan, lastApplied: changed }
+      // Remove installed targets from the cache; keep the rest for the badge.
+      const doneNames = new Set(targets.filter((t) => changed.some((c) => c.startsWith(t.name + ' '))).map((t) => t.name))
+      cached = {
+        count: cached.available.length - doneNames.size,
+        available: cached.available.filter((item) => !doneNames.has(item.name)),
+        lastScan: cached.lastScan, lastApplied: changed,
+      }
       saveStatus(cached)
       if (changed.length && options.notify) notify('DSH 插件已更新', `${changed.join('，')}；重启 DSH 后生效。`)
-      return { ok: true, changed }
+      return { ok: true, changed, failed }
     } finally { running = false }
   }
 
@@ -162,15 +175,26 @@ export function apply(ctx, config = {}) {
         void (async () => {
           if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return }
           let action = 'status'
+          let names = []
           if (req.method === 'POST') {
             let raw = ''
             for await (const chunk of req) raw += chunk
-            try { action = (JSON.parse(raw || '{}').action) || 'status' } catch { action = 'status' }
+            try {
+              const body = JSON.parse(raw || '{}')
+              action = body.action || 'status'
+              if (Array.isArray(body.names)) names = body.names.map(String)
+            } catch { action = 'status' }
           }
           let payload
-          if (action === 'apply') payload = await applyUpdates()
+          if (action === 'apply-selected') payload = await applySelected(names)
           else if (action === 'scan') payload = await scan()
-          else payload = { ...cached, autoInstall: options.autoInstall }
+          else payload = {
+            ...cached,
+            autoInstall: options.autoInstall,
+            intervalHours: options.intervalHours,
+            notify: options.notify,
+            exclude,
+          }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
           res.end(JSON.stringify({ success: true, ...payload }))
         })().catch((error) => {
@@ -183,5 +207,5 @@ export function apply(ctx, config = {}) {
     } catch { /* route already owned; badge stays on cached status */ }
   })
 
-  appendLog({ event: 'armed', autoInstall: options.autoInstall, exclude, notify: options.notify, note: 'manual-first 1.1.0' })
+  appendLog({ event: 'armed', autoInstall: options.autoInstall, exclude, notify: options.notify, note: 'selective-install 1.2.0' })
 }
