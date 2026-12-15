@@ -2,9 +2,9 @@
  * Host half: a manual, user-triggered in-place updater for profile plugins.
  *
  * No background installs: startup only SCANS and caches the available-update
- * list for the sidebar badge. The user clicks the badge to see a checklist,
- * ticks the plugins they want, then confirms — only those selected are
- * installed through the official `pluginManager` service, which keeps
+ * count for the sidebar badge. The user clicks the text "Update" button to
+ * check all plugins, then clicks "Install all" to install every detected
+ * update through the official `pluginManager` service, which keeps
  * compatibility checks, the profile lock, and rollback the manager's job.
  *
  * A same-origin HTTP route (`/api/plugin-updater`) exposes scan/apply/status
@@ -115,17 +115,15 @@ export function apply(ctx, config = {}) {
     return cached
   }
 
-  /** Apply: install ONLY the explicitly selected plugin names. */
-  async function applySelected(names) {
+  /** Apply: install ALL plugins found in the latest scan. */
+  async function applyAll() {
     if (running) return { skipped: 'busy' }
-    if (!Array.isArray(names) || names.length === 0) return { ok: true, changed: [], skipped: 'empty-selection' }
     running = true
     const changed = []
     const failed = []
     try {
-      // Only trust names from the latest scan cache; never install an unscanned target.
-      const wanted = new Set(names.map(String))
-      const targets = cached.available.filter((item) => wanted.has(item.name))
+      // Only trust targets from the latest scan cache; never install an unscanned target.
+      const targets = cached.available.slice()
       for (const item of targets) {
         try {
           const outcome = await ctx.pluginManager.updateBundle(item.name, item.to)
@@ -175,18 +173,13 @@ export function apply(ctx, config = {}) {
         void (async () => {
           if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return }
           let action = 'status'
-          let names = []
           if (req.method === 'POST') {
             let raw = ''
             for await (const chunk of req) raw += chunk
-            try {
-              const body = JSON.parse(raw || '{}')
-              action = body.action || 'status'
-              if (Array.isArray(body.names)) names = body.names.map(String)
-            } catch { action = 'status' }
+            try { action = (JSON.parse(raw || '{}').action) || 'status' } catch { action = 'status' }
           }
           let payload
-          if (action === 'apply-selected') payload = await applySelected(names)
+          if (action === 'apply-all') payload = await applyAll()
           else if (action === 'scan') payload = await scan()
           else payload = {
             ...cached,
@@ -207,5 +200,5 @@ export function apply(ctx, config = {}) {
     } catch { /* route already owned; badge stays on cached status */ }
   })
 
-  appendLog({ event: 'armed', autoInstall: options.autoInstall, exclude, notify: options.notify, note: 'selective-install 1.2.0' })
+  appendLog({ event: 'armed', autoInstall: options.autoInstall, exclude, notify: options.notify, note: 'two-step-text-button 1.3.0' })
 }
