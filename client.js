@@ -25,6 +25,8 @@ window.__ModuleLoader__.load({
         mode: '更新模式', modeV: '手动 · 两步确认', interval: '检查间隔',
         notify: '更新后通知', exclude: '排除', restart: '安装后需重启 DSH 才加载新代码。',
         refresh: '刷新状态',
+        historyTitle: '最近更新（最多 10 条）', historyEmpty: '暂无更新记录',
+        updatedAt: (time) => `${time} 已更新`, noDesc: '暂无描述',
       },
       en: {
         badge: 'Update',
@@ -39,10 +41,18 @@ window.__ModuleLoader__.load({
         mode: 'Update mode', modeV: 'Manual · two-step', interval: 'Check interval',
         notify: 'Notify after update', exclude: 'Exclusions', restart: 'Restart DSH to load installed code.',
         refresh: 'Refresh',
+        historyTitle: 'Recent updates (last 10)', historyEmpty: 'No updates recorded yet',
+        updatedAt: (time) => `Updated ${time}`, noDesc: 'No description',
       },
     }
     function lang() {
       try { return (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en' } catch { return 'en' }
+    }
+    function fmtTime(iso) {
+      try {
+        const d = new Date(iso)
+        return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+      } catch { return '' }
     }
     async function call(action) {
       const res = await fetch(API, {
@@ -126,11 +136,17 @@ window.__ModuleLoader__.load({
     function SettingsView() {
       const t = DICT[lang()]
       const [status, setStatus] = useState(null)
+      const [history, setHistory] = useState([])
       const [busy, setBusy] = useState(false)
       const [msg, setMsg] = useState('')
       const load = useCallback(async () => {
         setBusy(true)
-        try { setStatus(await call('status')); setMsg('') }
+        try {
+          const s = await call('status')
+          setStatus(s)
+          setHistory(Array.isArray(s?.history) ? s.history : [])
+          setMsg('')
+        }
         catch { setMsg(t.fail) }
         finally { setBusy(false) }
       }, [t])
@@ -156,6 +172,27 @@ window.__ModuleLoader__.load({
         }, busy ? t.checking : t.refresh),
         msg ? h('span', { style: { marginLeft: 10, fontSize: 12, color: 'var(--dsh-muted, #8b96a5)' } }, msg) : null,
         h('p', { style: { marginTop: 14, fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, t.restart),
+        h('div', { style: card },
+          h('div', { style: { fontWeight: 600, fontSize: 13, marginBottom: 10 } }, t.historyTitle),
+          history.length === 0
+            ? h('div', { style: { fontSize: 12, color: 'var(--dsh-muted, #8b96a5)' } }, t.historyEmpty)
+            : h('div', null, history.map((item, i) => h('div', {
+                key: (item?.name || '') + '@' + (item?.at || '') + '#' + i,
+                style: { padding: '10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--dsh-line, #e2e8f0)' },
+              },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 } },
+                  h('span', { style: { fontSize: 13, fontWeight: 600 } }, item?.title || item?.name || '—'),
+                  h('span', { style: { fontSize: 12, color: '#b8860b', whiteSpace: 'nowrap' } }, t.updatedAt(fmtTime(item?.at))),
+                ),
+                h('div', { style: { marginTop: 3 } },
+                  h('span', { style: { fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, item?.name || '—'),
+                  item?.from && item?.to
+                    ? h('span', { style: { marginLeft: 8, fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, `${item.from} → ${item.to}`)
+                    : null,
+                ),
+                h('div', { style: { marginTop: 4, fontSize: 12, color: 'var(--dsh-muted, #8b96a5)', lineHeight: 1.5 } }, item?.description || t.noDesc),
+              ))),
+        ),
       )
     }
 

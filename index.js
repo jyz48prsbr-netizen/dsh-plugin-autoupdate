@@ -56,6 +56,43 @@ function saveStatus(status) {
   } catch { /* status cache is best-effort */ }
 }
 
+/** Resolve a plugin's Chinese title and one-line description from its installed package. */
+function pluginMeta(packageName) {
+  const base = join(profileDirectory(), 'node_modules', String(packageName || ''))
+  let title = ''
+  let description = ''
+  try {
+    const locale = JSON.parse(readFileSync(join(base, 'locale', 'zh.json'), 'utf8'))
+    title = String(locale?.meta?.title ?? '')
+    description = String(locale?.meta?.description ?? '')
+  } catch { /* this plugin has no Chinese locale */ }
+  if (!description) {
+    try {
+      const pkg = JSON.parse(readFileSync(join(base, 'package.json'), 'utf8'))
+      description = String(pkg?.description ?? '')
+    } catch { /* package metadata unavailable */ }
+  }
+  return { title: title || String(packageName || ''), description }
+}
+
+/** Last 10 completed installs, newest first. The log stays complete; only the view rolls. */
+function readHistory(limit = 10) {
+  const records = []
+  try {
+    for (const line of readFileSync(logPath(), 'utf8').split('\n')) {
+      if (!line.trim()) continue
+      try {
+        const r = JSON.parse(line)
+        if (r?.event === 'apply' && (r.application === 'applied' || r.application === 'restart-required')) {
+          records.push({ name: String(r.name ?? ''), from: r.from, to: r.to, at: String(r.at ?? '') })
+        }
+      } catch { /* skip a malformed line */ }
+    }
+  } catch { /* no log yet */ }
+  records.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
+  return records.slice(0, limit).map((r) => ({ ...r, ...pluginMeta(r.name) }))
+}
+
 /** Numeric comparison of `x.y.z[-pre]`; a missing pre-release part sorts higher. */
 function compareVersions(left, right) {
   const parse = (value) => {
@@ -187,6 +224,7 @@ export function apply(ctx, config = {}) {
             intervalHours: options.intervalHours,
             notify: options.notify,
             exclude,
+            history: readHistory(),
           }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
           res.end(JSON.stringify({ success: true, ...payload }))
