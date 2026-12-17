@@ -60,7 +60,7 @@ window.__ModuleLoader__.load({
         body: JSON.stringify({ action }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok || data.success === false) throw new Error(data.error || 'request failed')
+      if (!res.ok || data.success === false) throw new Error(data.error || `request failed (HTTP ${res.status})`)
       return data
     }
 
@@ -81,8 +81,8 @@ window.__ModuleLoader__.load({
           const n = s.count || 0
           if (!alive.current) return
           setCount(n); setPhase('checked'); setMsg(t.found(n))
-        } catch {
-          if (alive.current) { setPhase('idle'); setMsg(t.fail) }
+        } catch (error) {
+          if (alive.current) { setPhase('idle'); setMsg(`${t.fail}：${String(error?.message ?? error).slice(0, 120)}`) }
         }
       }, [phase, t])
 
@@ -95,8 +95,8 @@ window.__ModuleLoader__.load({
           if (!alive.current) return
           setCount(0); setPhase('done'); setMsg(t.result((r.changed || []).length))
           setTimeout(() => { if (alive.current) { setPhase('idle'); setMsg('') } }, 5000)
-        } catch {
-          if (alive.current) { setPhase('checked'); setMsg(t.fail) }
+        } catch (error) {
+          if (alive.current) { setPhase('checked'); setMsg(`${t.fail}：${String(error?.message ?? error).slice(0, 120)}`) }
         }
       }, [phase, t])
 

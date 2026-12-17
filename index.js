@@ -115,17 +115,48 @@ function notify(title, message) {
   execFile('osascript', ['-e', `display notification ${quote(message)} with title ${quote(title)}`], () => {})
 }
 
+/** Read the Host connection service, or undefined on a DSH that does not expose one. */
+function resolveConnection(ctx) {
+  try {
+    const candidate = typeof ctx.get === 'function'
+      ? (ctx.get('connection', false) ?? ctx.get('connection'))
+      : ctx.connection
+    if (!candidate) return undefined
+    return typeof candidate.admit === 'function' || typeof candidate.requestRejection === 'function'
+      ? candidate
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
- * Fail-closed host admission check for the webServer route (1.4.1).
- * Current DSH (>=0.2.3) exposes connection.admit(request) -> { peer } | { rejection }.
- * Older DSH uses connection.requestRejection(request) -> 401|403|undefined.
- * Returns true when the request was rejected and the response is already written,
- * so the caller must return immediately. When neither API exists (DSH <0.2.3) the
- * legacy anonymous-route behaviour is kept, matching the declared lower bound.
+ * Capture connection in a scope that injects connection.authentication.
+ * `admit(request)` resolves its authentication provider through the calling
+ * fiber, so reading connection from the outer plugin context is not enough.
  */
-function rejectUntrusted(ctx, req, res) {
-  let connection
-  try { connection = ctx.get('connection', false) } catch { connection = undefined }
+function captureConnection(ctx) {
+  let captured
+  try {
+    if (typeof ctx.inject === 'function') {
+      ctx.inject(['connection', 'connection.authentication'], (scoped) => {
+        scoped.effect(() => {
+          captured = resolveConnection(scoped)
+          return () => { captured = undefined }
+        }, 'dsh-plugin-autoupdater: connection trust')
+      })
+    }
+  } catch { /* optional bridge; resolveConnection below is the fallback */ }
+  return () => captured ?? resolveConnection(ctx)
+}
+
+/**
+ * Fail-closed Host/Origin and credential admission for the updater route.
+ * Current DSH exposes connection.admit(request) -> { peer } | { rejection };
+ * older DSH exposes requestRejection(request) -> 401|403|undefined.
+ * Returns true when the request was rejected and the response is already written.
+ */
+function rejectUntrusted(connection, req, res) {
   const deny = (status) => {
     res.writeHead(status, { 'cache-control': 'no-store' })
     res.end()
@@ -133,10 +164,9 @@ function rejectUntrusted(ctx, req, res) {
   }
   if (!connection) return deny(503)
   try {
-    const trust = { headers: req.headers, method: req.method, url: req.url, socket: req.socket }
     // Current DSH: admit(request) -> { peer } | { rejection: 401|403|503 }
     if (typeof connection.admit === 'function') {
-      const admission = connection.admit(trust)
+      const admission = connection.admit(req)
       if (admission && typeof admission.rejection === 'number') return deny(admission.rejection)
       if (admission && admission.peer) return false
       return deny(403)
@@ -144,7 +174,7 @@ function rejectUntrusted(ctx, req, res) {
     // Older DSH: requestRejection(request) -> 401|403|undefined
     const reject = connection.requestRejection
     if (typeof reject === 'function') {
-      const r = reject.call(connection, trust)
+      const r = reject.call(connection, req)
       if (r === undefined || r === null) return false
       if (r === 401 || r === 403 || r === 503) return deny(r)
       return deny(403)
@@ -152,7 +182,8 @@ function rejectUntrusted(ctx, req, res) {
     // DSH <0.2.3 has no admission API: keep the legacy anonymous route behaviour.
     appendLog({ event: 'admission-unavailable', note: 'no admit/requestRejection on this DSH' })
     return false
-  } catch {
+  } catch (error) {
+    appendLog({ event: 'admission-error', error: String(error?.message ?? error) })
     return deny(403)
   }
 }
@@ -160,6 +191,7 @@ function rejectUntrusted(ctx, req, res) {
 export function apply(ctx, config = {}) {
   const options = { ...DEFAULTS, ...config }
   const exclude = [...new Set([...DEFAULTS.exclude, ...(Array.isArray(options.exclude) ? options.exclude.map(String) : [])])]
+  const connection = captureConnection(ctx)
   let running = false
   let cached = { count: 0, available: [], lastScan: null }
 
@@ -248,9 +280,9 @@ export function apply(ctx, config = {}) {
   ctx.inject(['webServer'], (scope) => {
     if (!scope.webServer || typeof scope.webServer.register !== 'function') return
     try {
-      scope.webServer.register({ kind: 'exact', path: ROUTE, handler: (req, res) => {
+      scope.webServer.register({ kind: 'exact', path: ROUTE, auth: 'required', handler: (req, res) => {
         void (async () => {
-          if (rejectUntrusted(ctx, req, res)) return
+          if (rejectUntrusted(connection(), req, res)) return
           if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return }
           let action = 'status'
           if (req.method === 'POST') {
@@ -272,6 +304,7 @@ export function apply(ctx, config = {}) {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
           res.end(JSON.stringify({ success: true, ...payload }))
         })().catch((error) => {
+          appendLog({ event: 'route-failed', action, error: String(error?.message ?? error) })
           if (!res.headersSent) {
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
             res.end(JSON.stringify({ success: false, error: String(error?.message ?? error) }))
