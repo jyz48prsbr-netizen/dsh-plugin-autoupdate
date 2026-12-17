@@ -115,6 +115,48 @@ function notify(title, message) {
   execFile('osascript', ['-e', `display notification ${quote(message)} with title ${quote(title)}`], () => {})
 }
 
+/**
+ * Fail-closed host admission check for the webServer route (1.4.1).
+ * Current DSH (>=0.2.3) exposes connection.admit(request) -> { peer } | { rejection }.
+ * Older DSH uses connection.requestRejection(request) -> 401|403|undefined.
+ * Returns true when the request was rejected and the response is already written,
+ * so the caller must return immediately. When neither API exists (DSH <0.2.3) the
+ * legacy anonymous-route behaviour is kept, matching the declared lower bound.
+ */
+function rejectUntrusted(ctx, req, res) {
+  let connection
+  try { connection = ctx.get('connection', false) } catch { connection = undefined }
+  const deny = (status) => {
+    res.writeHead(status, { 'cache-control': 'no-store' })
+    res.end()
+    return true
+  }
+  if (!connection) return deny(503)
+  try {
+    const trust = { headers: req.headers, method: req.method, url: req.url, socket: req.socket }
+    // Current DSH: admit(request) -> { peer } | { rejection: 401|403|503 }
+    if (typeof connection.admit === 'function') {
+      const admission = connection.admit(trust)
+      if (admission && typeof admission.rejection === 'number') return deny(admission.rejection)
+      if (admission && admission.peer) return false
+      return deny(403)
+    }
+    // Older DSH: requestRejection(request) -> 401|403|undefined
+    const reject = connection.requestRejection
+    if (typeof reject === 'function') {
+      const r = reject.call(connection, trust)
+      if (r === undefined || r === null) return false
+      if (r === 401 || r === 403 || r === 503) return deny(r)
+      return deny(403)
+    }
+    // DSH <0.2.3 has no admission API: keep the legacy anonymous route behaviour.
+    appendLog({ event: 'admission-unavailable', note: 'no admit/requestRejection on this DSH' })
+    return false
+  } catch {
+    return deny(403)
+  }
+}
+
 export function apply(ctx, config = {}) {
   const options = { ...DEFAULTS, ...config }
   const exclude = [...new Set([...DEFAULTS.exclude, ...(Array.isArray(options.exclude) ? options.exclude.map(String) : [])])]
@@ -208,6 +250,7 @@ export function apply(ctx, config = {}) {
     try {
       scope.webServer.register({ kind: 'exact', path: ROUTE, handler: (req, res) => {
         void (async () => {
+          if (rejectUntrusted(ctx, req, res)) return
           if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return }
           let action = 'status'
           if (req.method === 'POST') {

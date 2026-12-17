@@ -2,6 +2,15 @@
 
 本文件记录 `dsh-plugin-autoupdater` 的版本变更。
 
+## 1.4.1 (2026-12-17)
+
+**安全：同源 HTTP 路由接入宿主准入检查**
+
+- `webServer` 路由 `/api/plugin-updater` 在处理请求前先做宿主准入校验（fail-closed）。
+- 新版 DSH 走 `connection.admit(request)`：仅放行带合法 `peer` 的请求，拒绝或未授权返回 401/403/503；旧版 DSH 兼容 `connection.requestRejection(request)`。
+- 应对市场目录披露规范：该插件此前因注册了未接入宿主路由准入的 webServer 路由而被标注 HTTP 路由安全提示，本版补齐准入后不再需要该提示。
+- `engines.dsh` 与功能不变；更新按钮、两步式安装、最近 10 条记录均不受影响。
+
 ## 1.4.0 (2026-12-16)
 
 **新增：设置页"最近更新"列表**
