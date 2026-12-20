@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
         desc: '两步式手动更新：点侧栏底部的「更新」先检查所有插件，检查完再点「全部安装」。不会后台自动更新。',
         mode: '更新模式', modeV: '手动 · 两步确认', interval: '检查间隔',
         notify: '更新后通知', exclude: '排除', restart: '安装后需重启 DSH 才加载新代码。',
+        market: '市场索引源', marketV: (n) => n > 0 ? `${n} 个 · 已启用市场检查` : '未配置 · 仅查注册表',
         refresh: '刷新状态',
         historyTitle: '最近更新（最多 10 条）', historyEmpty: '暂无更新记录',
         updatedAt: (time) => `${time} 已更新`, noDesc: '暂无描述',
@@ -40,6 +41,7 @@ window.__ModuleLoader__.load({
         desc: 'Two-step manual update: click "Update" in the sidebar foot to check all plugins, then click "Install all". No background installs.',
         mode: 'Update mode', modeV: 'Manual · two-step', interval: 'Check interval',
         notify: 'Notify after update', exclude: 'Exclusions', restart: 'Restart DSH to load installed code.',
+        market: 'Market indexes', marketV: (n) => n > 0 ? `${n} · market checks on` : 'None · registry only',
         refresh: 'Refresh',
         historyTitle: 'Recent updates (last 10)', historyEmpty: 'No updates recorded yet',
         updatedAt: (time) => `Updated ${time}`, noDesc: 'No description',
@@ -162,6 +164,7 @@ window.__ModuleLoader__.load({
           h('div', { style: row }, h('span', { style: key }, t.interval), h('span', { style: val }, (status?.intervalHours ?? 12) + ' h')),
           h('div', { style: row }, h('span', { style: key }, t.notify), h('span', { style: val }, status?.notify ? '✓' : '—')),
           h('div', { style: row }, h('span', { style: key }, t.exclude), h('span', { style: val }, Array.isArray(status?.exclude) ? status.exclude.join(', ') : 'dshmarket')),
+          h('div', { style: row }, h('span', { style: key }, t.market), h('span', { style: val }, t.marketV(status?.marketIndexes ?? 0))),
         ),
         h('button', {
           type: 'button', onClick: load, disabled: busy,

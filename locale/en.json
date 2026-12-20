@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Plugin Update Manager",
-    "description": "Two-step manual updates: a text \"Update\" button in the sidebar checks all plugins; after checking, click \"Install all\" to install. No background installs. The settings page shows the 10 most recent plugin updates, newest first, with older entries rolling off. Restart DSH to load new code.",
+    "description": "Two-step manual updates: a text \"Update\" button in the sidebar checks all plugins; after checking, click \"Install all\" to install. Checks both the npm registry and configured DSH plugin-market indexes (falls back to registry-only when no index is set). No background installs. The settings page shows the configured market index count and the 10 most recent plugin updates, newest first. Restart DSH to load new code.",
     "detail": "docs/DETAIL.md"
   }
 }

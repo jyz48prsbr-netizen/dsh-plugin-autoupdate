@@ -109,6 +109,33 @@ function compareVersions(left, right) {
   if (b.pre === '') return -1
   return a.pre > b.pre ? 1 : -1
 }
+function isPrerelease(version) {
+  return String(version ?? '').includes('-')
+}
+
+/** Pick the version a market entry recommends, honouring the prerelease setting. */
+function chooseMarketVersion(entry, options) {
+  const versions = Array.isArray(entry?.versions) ? entry.versions : []
+  const compatible = versions.filter((v) => v?.compatibility?.compatible === true)
+  if (!compatible.length) return undefined
+  let pick = compatible.find((v) => v.version === entry.defaultVersion)
+  if (!pick) {
+    const stable = compatible.filter((v) => !isPrerelease(v.version))
+    const pool = options.allowPrerelease ? compatible : (stable.length ? stable : compatible)
+    pick = pool.slice().sort((a, b) => compareVersions(b.version, a.version))[0]
+  }
+  return pick
+}
+
+/** Build updateBundle options from a market version's install target. */
+function marketInstallOptions(bundle, version) {
+  const opts = {}
+  const install = version?.install ?? {}
+  if (typeof install.registry === 'string') opts.registry = install.registry
+  // A Git-backed copy is updated by its pinned spec; a registry copy takes `version`.
+  if (bundle?.update === 'git' && typeof install.spec === 'string') opts.spec = install.spec
+  return opts
+}
 function notify(title, message) {
   if (process.platform !== 'darwin') return
   const quote = (t) => `"${String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
@@ -125,6 +152,23 @@ function resolveConnection(ctx) {
     return typeof candidate.admit === 'function' || typeof candidate.requestRejection === 'function'
       ? candidate
       : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Read the optional DSH plugin-market Host service. It is mounted only when
+ * the "custom plugin indexes" bundle is on, so it must never be a hard inject.
+ * Returns undefined when absent, letting scan() fall back to registry-only.
+ */
+function resolvePluginMarket(ctx) {
+  try {
+    const candidate = typeof ctx.get === 'function'
+      ? (ctx.get('pluginMarket', false) ?? ctx.pluginMarket)
+      : ctx.pluginMarket
+    if (!candidate || typeof candidate.listIndexes !== 'function') return undefined
+    return candidate
   } catch {
     return undefined
   }
@@ -200,14 +244,31 @@ export function apply(ctx, config = {}) {
     if (Array.isArray(saved.available)) cached = { count: saved.available.length, available: saved.available, lastScan: saved.at ?? null }
   } catch { /* no cache yet */ }
 
-  /** Scan only: list compatible newer versions, without installing. */
+  /**
+   * Scan only: list compatible newer versions from two sources, without installing.
+   *  1) npm registry via pluginManager.listVersions (original behaviour).
+   *  2) configured DSH plugin indexes via pluginMarket.entry, covering both
+   *     registry and Git-backed installs that the registry path cannot see.
+   * Results are merged to one target per package, preferring the higher version.
+   */
   async function scan() {
     const results = []
+    const market = resolvePluginMarket(ctx)
+    let marketIndexes = []
+    try {
+      marketIndexes = market ? (market.listIndexes() || []) : []
+    } catch (error) {
+      appendLog({ event: 'market-indexes-failed', error: String(error?.message ?? error) })
+    }
+
     const bundles = await ctx.pluginManager.listBundles()
-    const updateable = bundles.filter((b) =>
-      b?.update === 'registry' && b.enabled === true && b.error === undefined
-      && typeof b.version === 'string' && b.name !== SELF && !exclude.includes(b.name))
-    for (const bundle of updateable) {
+    const isCandidate = (b) =>
+      b?.enabled === true && b.error === undefined
+      && typeof b.version === 'string' && b.name !== SELF && !exclude.includes(b.name)
+
+    // 1) Registry source (unchanged behaviour).
+    const registryUpdateable = bundles.filter((b) => isCandidate(b) && b?.update === 'registry')
+    for (const bundle of registryUpdateable) {
       try {
         const listing = await ctx.pluginManager.listVersions(bundle.name)
         if (listing?.status !== 'listed') { results.push({ name: bundle.name, skipped: 'no-versions' }); continue }
@@ -215,14 +276,48 @@ export function apply(ctx, config = {}) {
           e.incompatible === undefined && (options.allowPrerelease || e.prerelease !== true)
           && compareVersions(e.version, bundle.version) > 0)
         if (!candidate) continue
-        results.push({ name: bundle.name, from: bundle.version, to: candidate.version })
+        results.push({ name: bundle.name, from: bundle.version, to: candidate.version, source: 'registry' })
       } catch (error) {
         results.push({ name: bundle.name, skipped: 'failed', error: String(error?.message ?? error) })
       }
     }
-    cached = { count: results.length, available: results, lastScan: new Date().toISOString() }
+
+    // 2) Market source: configured indexes (registry + Git-backed bundles).
+    const usableIndexes = marketIndexes.filter((i) => typeof i?.url === 'string' && !i.error)
+    if (market && usableIndexes.length) {
+      const marketUpdateable = bundles.filter((b) =>
+        isCandidate(b) && (b?.update === 'registry' || b?.update === 'git'))
+      for (const bundle of marketUpdateable) {
+        for (const index of usableIndexes) {
+          try {
+            const entry = await market.entry(index.url, bundle.name)
+            if (!entry || entry?.installation?.status !== 'update-available') continue
+            const version = chooseMarketVersion(entry, options)
+            if (!version || compareVersions(version.version, bundle.version) <= 0) continue
+            results.push({
+              name: bundle.name, from: bundle.version, to: version.version,
+              source: 'market', index: index.url, ...marketInstallOptions(bundle, version),
+            })
+            break // one market hit per bundle is enough
+          } catch (error) {
+            results.push({ name: bundle.name, skipped: 'market-failed', index: index.url, error: String(error?.message ?? error) })
+          }
+        }
+      }
+    }
+
+    // 3) Merge: one target per package, preferring the higher version; keep skips for the log.
+    const merged = new Map()
+    const skipped = []
+    for (const r of results) {
+      if (r.skipped) { skipped.push(r); continue }
+      const prev = merged.get(r.name)
+      if (!prev || compareVersions(r.to, prev.to) > 0) merged.set(r.name, r)
+    }
+    const available = [...merged.values()]
+    cached = { count: available.length, available, lastScan: new Date().toISOString(), marketIndexes: marketIndexes.length }
     saveStatus(cached)
-    appendLog({ event: 'scan', found: results.length, results })
+    appendLog({ event: 'scan', found: available.length, results: available, skipped })
     return cached
   }
 
@@ -237,11 +332,14 @@ export function apply(ctx, config = {}) {
       const targets = cached.available.slice()
       for (const item of targets) {
         try {
-          const outcome = await ctx.pluginManager.updateBundle(item.name, item.to)
+          const outcome = await ctx.pluginManager.updateBundle(item.name, item.to, {
+            ...(item.registry ? { registry: item.registry } : {}),
+            ...(item.spec ? { spec: item.spec } : {}),
+          })
           const app = outcome?.result?.application
           if (app === 'applied' || app === 'restart-required') changed.push(`${item.name} ${item.from}→${item.to}`)
           else failed.push({ name: item.name, reason: app ?? 'unknown' })
-          appendLog({ event: 'apply', name: item.name, from: item.from, to: item.to, application: app })
+          appendLog({ event: 'apply', name: item.name, from: item.from, to: item.to, source: item.source ?? 'registry', application: app })
         } catch (error) {
           failed.push({ name: item.name, reason: String(error?.message ?? error) })
           appendLog({ event: 'apply-failed', name: item.name, error: String(error?.message ?? error) })
@@ -252,7 +350,7 @@ export function apply(ctx, config = {}) {
       cached = {
         count: cached.available.length - doneNames.size,
         available: cached.available.filter((item) => !doneNames.has(item.name)),
-        lastScan: cached.lastScan, lastApplied: changed,
+        lastScan: cached.lastScan, marketIndexes: cached.marketIndexes, lastApplied: changed,
       }
       saveStatus(cached)
       if (changed.length && options.notify) notify('DSH 插件已更新', `${changed.join('，')}；重启 DSH 后生效。`)
@@ -299,6 +397,7 @@ export function apply(ctx, config = {}) {
             intervalHours: options.intervalHours,
             notify: options.notify,
             exclude,
+            marketIndexes: cached.marketIndexes ?? 0,
             history: readHistory(),
           }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -314,5 +413,5 @@ export function apply(ctx, config = {}) {
     } catch { /* route already owned; badge stays on cached status */ }
   })
 
-  appendLog({ event: 'armed', autoInstall: options.autoInstall, exclude, notify: options.notify, note: 'two-step-text-button 1.3.0' })
+  appendLog({ event: 'armed', autoInstall: options.autoInstall, exclude, notify: options.notify, note: 'market-aware scan 1.5.0' })
 }
