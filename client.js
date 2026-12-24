@@ -11,6 +11,18 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef, useCallback } = React
 
     const API = '/api/plugin-updater'
+    const STATUS_EVENT = 'dsh-plugin-autoupdater:status'
+    function emitStatus(data) {
+      try {
+        window.dispatchEvent(new CustomEvent(STATUS_EVENT, {
+          detail: {
+            pending: Boolean(data?.pending),
+            available: (Array.isArray(data?.available) ? data.available : []).map((x) => x?.name).filter(Boolean),
+            incompatible: (Array.isArray(data?.incompatible) ? data.incompatible : []).map((x) => x?.name).filter(Boolean),
+          },
+        }))
+      } catch { /* status event is best-effort */ }
+    }
     const DICT = {
       zh: {
         badge: '更新',
@@ -83,6 +95,7 @@ window.__ModuleLoader__.load({
           const n = s.count || 0
           if (!alive.current) return
           setCount(n); setPhase('checked'); setMsg(t.found(n))
+          emitStatus(s)
         } catch (error) {
           if (alive.current) { setPhase('idle'); setMsg(`${t.fail}：${String(error?.message ?? error).slice(0, 120)}`) }
         }
@@ -96,6 +109,7 @@ window.__ModuleLoader__.load({
           const r = await call('apply-all')
           if (!alive.current) return
           setCount(0); setPhase('done'); setMsg(t.result((r.changed || []).length))
+          emitStatus({ pending: false, available: [], incompatible: [] })
           setTimeout(() => { if (alive.current) { setPhase('idle'); setMsg('') } }, 5000)
         } catch (error) {
           if (alive.current) { setPhase('checked'); setMsg(`${t.fail}：${String(error?.message ?? error).slice(0, 120)}`) }

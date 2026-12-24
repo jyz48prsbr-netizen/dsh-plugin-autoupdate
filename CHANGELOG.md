@@ -2,6 +2,15 @@
 
 本文件记录 `dsh-plugin-autoupdater` 的版本变更。
 
+## 1.5.2 (2026-12-25)
+
+**新增：可更新 / 不适配状态标记**
+
+- 扫描时除兼容的新版本外，额外记录「存在新版但不适配当前 DSH」的插件及原因（来自 `listVersions` 的 `incompatible` 或市场索引的 `compatibility.compatible === false`）；同一插件若存在兼容新版，优先按可更新处理。
+- 状态缓存与 `/api/plugin-updater` 的 `status` 响应新增 `pending`（本次检查后尚未点「全部安装」）和 `incompatible` 列表；点「全部安装」后清除待确认状态。
+- Client 在检查完成与安装结束时广播 `dsh-plugin-autoupdater:status` 事件，供「已安装插件（中文）」等自定义列表显示蓝色 🔵（可更新）/ 红色 🔴（不适配）标记。
+- 两步式手动更新、绝不后台安装、同源路由准入校验与安装走官方 `pluginManager.updateBundle` 均不变。
+
 ## 1.5.1 (2026-12-24)
 
 **变更**

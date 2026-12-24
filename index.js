@@ -127,6 +127,16 @@ function chooseMarketVersion(entry, options) {
   return pick
 }
 
+/** Human-readable reason why a newer version cannot run on this DSH. */
+function incompatibilityReason(details) {
+  if (!details || typeof details !== 'object') return '不适配当前 DSH'
+  const need = details.requirements?.dsh
+  const current = details.runtimeVersion
+  if (need && current) return `需要 DSH ${need}（当前 ${current}）`
+  if (need) return `需要 DSH ${need}`
+  return '不适配当前 DSH'
+}
+
 /** Build updateBundle options from a market version's install target. */
 function marketInstallOptions(bundle, version) {
   const opts = {}
@@ -237,11 +247,17 @@ export function apply(ctx, config = {}) {
   const exclude = [...new Set([...DEFAULTS.exclude, ...(Array.isArray(options.exclude) ? options.exclude.map(String) : [])])]
   const connection = captureConnection(ctx)
   let running = false
-  let cached = { count: 0, available: [], lastScan: null }
+  let cached = { count: 0, available: [], incompatible: [], pending: false, lastScan: null }
 
   try {
     const saved = JSON.parse(readFileSync(statePath(), 'utf8'))
-    if (Array.isArray(saved.available)) cached = { count: saved.available.length, available: saved.available, lastScan: saved.at ?? null }
+    if (Array.isArray(saved.available)) cached = {
+      count: saved.available.length,
+      available: saved.available,
+      incompatible: Array.isArray(saved.incompatible) ? saved.incompatible : [],
+      pending: Boolean(saved.pending),
+      lastScan: saved.at ?? null,
+    }
   } catch { /* no cache yet */ }
 
   /**
@@ -272,11 +288,19 @@ export function apply(ctx, config = {}) {
       try {
         const listing = await ctx.pluginManager.listVersions(bundle.name)
         if (listing?.status !== 'listed') { results.push({ name: bundle.name, skipped: 'no-versions' }); continue }
-        const candidate = listing.versions.find((e) =>
-          e.incompatible === undefined && (options.allowPrerelease || e.prerelease !== true)
+        const newer = listing.versions.filter((e) =>
+          (options.allowPrerelease || e.prerelease !== true)
           && compareVersions(e.version, bundle.version) > 0)
-        if (!candidate) continue
-        results.push({ name: bundle.name, from: bundle.version, to: candidate.version, source: 'registry' })
+        const candidate = newer.find((e) => e.incompatible === undefined)
+        if (candidate) {
+          results.push({ name: bundle.name, from: bundle.version, to: candidate.version, source: 'registry' })
+        } else {
+          const blocked = newer.find((e) => e.incompatible !== undefined)
+          if (blocked) results.push({
+            name: bundle.name, from: bundle.version, to: blocked.version,
+            incompatible: true, reason: incompatibilityReason(blocked.incompatible), source: 'registry',
+          })
+        }
       } catch (error) {
         results.push({ name: bundle.name, skipped: 'failed', error: String(error?.message ?? error) })
       }
@@ -293,11 +317,20 @@ export function apply(ctx, config = {}) {
             const entry = await market.entry(index.url, bundle.name)
             if (!entry || entry?.installation?.status !== 'update-available') continue
             const version = chooseMarketVersion(entry, options)
-            if (!version || compareVersions(version.version, bundle.version) <= 0) continue
-            results.push({
-              name: bundle.name, from: bundle.version, to: version.version,
-              source: 'market', index: index.url, ...marketInstallOptions(bundle, version),
-            })
+            if (version && compareVersions(version.version, bundle.version) > 0) {
+              results.push({
+                name: bundle.name, from: bundle.version, to: version.version,
+                source: 'market', index: index.url, ...marketInstallOptions(bundle, version),
+              })
+            } else {
+              const blocked = (Array.isArray(entry.versions) ? entry.versions : [])
+                .find((v) => v?.compatibility?.compatible === false && compareVersions(v.version, bundle.version) > 0)
+              if (blocked) results.push({
+                name: bundle.name, from: bundle.version, to: blocked.version,
+                incompatible: true, reason: incompatibilityReason(blocked.compatibility),
+                source: 'market', index: index.url,
+              })
+            }
             break // one market hit per bundle is enough
           } catch (error) {
             results.push({ name: bundle.name, skipped: 'market-failed', index: index.url, error: String(error?.message ?? error) })
@@ -307,17 +340,28 @@ export function apply(ctx, config = {}) {
     }
 
     // 3) Merge: one target per package, preferring the higher version; keep skips for the log.
+    //    A compatible target always wins over an incompatible one for the same package.
     const merged = new Map()
+    const incompatible = new Map()
     const skipped = []
     for (const r of results) {
       if (r.skipped) { skipped.push(r); continue }
+      if (r.incompatible) { if (!incompatible.has(r.name)) incompatible.set(r.name, r); continue }
       const prev = merged.get(r.name)
       if (!prev || compareVersions(r.to, prev.to) > 0) merged.set(r.name, r)
     }
+    for (const name of merged.keys()) incompatible.delete(name)
     const available = [...merged.values()]
-    cached = { count: available.length, available, lastScan: new Date().toISOString(), marketIndexes: marketIndexes.length }
+    cached = {
+      count: available.length,
+      available,
+      incompatible: [...incompatible.values()],
+      pending: true,
+      lastScan: new Date().toISOString(),
+      marketIndexes: marketIndexes.length,
+    }
     saveStatus(cached)
-    appendLog({ event: 'scan', found: available.length, results: available, skipped })
+    appendLog({ event: 'scan', found: available.length, incompatible: cached.incompatible.length, results: available, skipped })
     return cached
   }
 
@@ -350,6 +394,8 @@ export function apply(ctx, config = {}) {
       cached = {
         count: cached.available.length - doneNames.size,
         available: cached.available.filter((item) => !doneNames.has(item.name)),
+        incompatible: [],
+        pending: false,
         lastScan: cached.lastScan, marketIndexes: cached.marketIndexes, lastApplied: changed,
       }
       saveStatus(cached)
