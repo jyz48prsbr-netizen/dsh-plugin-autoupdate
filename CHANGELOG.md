@@ -2,6 +2,14 @@
 
 本文件记录 `dsh-plugin-autoupdater` 的版本变更。
 
+## 1.5.3 (2026-12-28)
+
+**变更**
+
+- 将 `engines.dsh` 与 `dsh.compatibility.dsh` 下界对齐到当前 DSH 运行版本：`>=0.4.0-rc.1 <0.5.0-0`（`>=0.4.0-rc.1 <0.5.0-0`），明确支持 0.4.0-rc.1 及后续 0.4.x。
+- 经 DSH 0.4.0-alpha.1~3 升级指引与 `evaluatePluginCompatibility` 核对，无破坏性 API 命中；功能代码无变更。
+
+
 ## 1.5.2 (2026-12-25)
 
 **新增：可更新 / 不适配状态标记**
