@@ -118,8 +118,8 @@ window.__ModuleLoader__.load({
 
       const btnStyle = {
         padding: '5px 11px', borderRadius: 7, border: 'none',
-        background: phase === 'idle' ? 'transparent' : 'rgba(230,162,60,.14)',
-        color: phase === 'idle' ? 'inherit' : '#b8860b',
+        background: phase === 'idle' ? 'transparent' : 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.12))',
+        color: phase === 'idle' ? 'inherit' : 'var(--dsw-alias-brand-primary, #3370ff)',
         cursor: phase === 'checking' || phase === 'installing' ? 'default' : 'pointer',
         fontSize: 12, fontWeight: 600, lineHeight: 1.2,
         opacity: phase === 'checking' || phase === 'installing' ? 0.65 : 1,
@@ -134,18 +134,18 @@ window.__ModuleLoader__.load({
           type: 'button', title: t.tipIdle, 'aria-label': t.badge,
           onClick: check, disabled: phase === 'checking' || phase === 'installing',
           style: btnStyle,
-          onMouseEnter: (e) => { if (phase === 'idle') e.currentTarget.style.background = 'rgba(230,162,60,.14)' },
+          onMouseEnter: (e) => { if (phase === 'idle') e.currentTarget.style.background = 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.12))' },
           onMouseLeave: (e) => { if (phase === 'idle') e.currentTarget.style.background = 'transparent' },
         }, inner),
         // After checking, show result + Install all button inline in the sidebar foot.
         phase === 'checked' || phase === 'done' ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
-          h('span', { style: { fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, msg),
+          h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary, inherit)' } }, msg),
           phase === 'checked' && count > 0 ? h('button', {
             type: 'button', onClick: installAll,
-            style: { padding: '5px 10px', borderRadius: 7, border: 'none', background: '#e6a23c', color: '#1a1a1a', cursor: 'pointer', fontSize: 11, fontWeight: 700 },
+            style: { padding: '5px 10px', borderRadius: 7, border: 'none', background: 'var(--dsw-alias-brand-primary, #3370ff)', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700 },
           }, t.installAll) : null,
         ) : null,
-        phase === 'idle' && msg ? h('span', { style: { fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, msg) : null,
+        phase === 'idle' && msg ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary, inherit)' } }, msg) : null,
       )
     }
 
@@ -167,12 +167,12 @@ window.__ModuleLoader__.load({
         finally { setBusy(false) }
       }, [t])
       useEffect(() => { load() }, [load])
-      const card = { border: '1px solid var(--dsh-line, #e2e8f0)', borderRadius: 12, padding: 18, marginBottom: 14, background: 'var(--dsh-surface, transparent)' }
+      const card = { border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.28))', borderRadius: 12, padding: 18, marginBottom: 14, background: 'var(--dsw-alias-bg-layer-1, transparent)' }
       const row = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', gap: 12 }
-      const key = { color: 'var(--dsh-muted, #8b96a5)', fontSize: 13 }
+      const key = { color: 'var(--dsw-alias-label-secondary, inherit)', fontSize: 13 }
       const val = { fontWeight: 600, fontSize: 13 }
       return h('div', { style: { maxWidth: 660 } },
-        h('p', { style: { color: 'var(--dsh-muted, #8b96a5)', lineHeight: 1.7, fontSize: 13, marginBottom: 18 } }, t.desc),
+        h('p', { style: { color: 'var(--dsw-alias-label-secondary, inherit)', lineHeight: 1.7, fontSize: 13, marginBottom: 18 } }, t.desc),
         h('div', { style: card },
           h('div', { style: row }, h('span', { style: key }, t.mode), h('span', { style: val }, t.modeV)),
           h('div', { style: row }, h('span', { style: key }, t.interval), h('span', { style: val }, (status?.intervalHours ?? 12) + ' h')),
@@ -183,31 +183,31 @@ window.__ModuleLoader__.load({
         h('button', {
           type: 'button', onClick: load, disabled: busy,
           style: {
-            padding: '8px 14px', borderRadius: 9, border: '1px solid var(--dsh-line, #e2e8f0)',
+            padding: '8px 14px', borderRadius: 9, border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.28))',
             background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 12,
           },
         }, busy ? t.checking : t.refresh),
-        msg ? h('span', { style: { marginLeft: 10, fontSize: 12, color: 'var(--dsh-muted, #8b96a5)' } }, msg) : null,
-        h('p', { style: { marginTop: 14, fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, t.restart),
+        msg ? h('span', { style: { marginLeft: 10, fontSize: 12, color: 'var(--dsw-alias-label-secondary, inherit)' } }, msg) : null,
+        h('p', { style: { marginTop: 14, fontSize: 11, color: 'var(--dsw-alias-label-secondary, inherit)' } }, t.restart),
         h('div', { style: card },
           h('div', { style: { fontWeight: 600, fontSize: 13, marginBottom: 10 } }, t.historyTitle),
           history.length === 0
-            ? h('div', { style: { fontSize: 12, color: 'var(--dsh-muted, #8b96a5)' } }, t.historyEmpty)
+            ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary, inherit)' } }, t.historyEmpty)
             : h('div', null, history.map((item, i) => h('div', {
                 key: (item?.name || '') + '@' + (item?.at || '') + '#' + i,
-                style: { padding: '10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--dsh-line, #e2e8f0)' },
+                style: { padding: '10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.28))' },
               },
                 h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 } },
                   h('span', { style: { fontSize: 13, fontWeight: 600 } }, item?.title || item?.name || '—'),
-                  h('span', { style: { fontSize: 12, color: '#b8860b', whiteSpace: 'nowrap' } }, t.updatedAt(fmtTime(item?.at))),
+                  h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-brand-primary, #3370ff)', whiteSpace: 'nowrap' } }, t.updatedAt(fmtTime(item?.at))),
                 ),
                 h('div', { style: { marginTop: 3 } },
-                  h('span', { style: { fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, item?.name || '—'),
+                  h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary, inherit)' } }, item?.name || '—'),
                   item?.from && item?.to
-                    ? h('span', { style: { marginLeft: 8, fontSize: 11, color: 'var(--dsh-muted, #8b96a5)' } }, `${item.from} → ${item.to}`)
+                    ? h('span', { style: { marginLeft: 8, fontSize: 11, color: 'var(--dsw-alias-label-secondary, inherit)' } }, `${item.from} → ${item.to}`)
                     : null,
                 ),
-                h('div', { style: { marginTop: 4, fontSize: 12, color: 'var(--dsh-muted, #8b96a5)', lineHeight: 1.5 } }, item?.description || t.noDesc),
+                h('div', { style: { marginTop: 4, fontSize: 12, color: 'var(--dsw-alias-label-secondary, inherit)', lineHeight: 1.5 } }, item?.description || t.noDesc),
               ))),
         ),
       )
